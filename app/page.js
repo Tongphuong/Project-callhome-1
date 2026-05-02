@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { fetchLatestCheckin, trackEvent } from '@/lib/supabase';
+import Link from 'next/link';
+import { fetchLatestCheckin, fetchSettings, trackEvent } from '@/lib/supabase';
 
-const PARENT_NAME = process.env.NEXT_PUBLIC_PARENT_NAME || 'Ba/Mẹ';
-const PARENT_PHOTO = process.env.NEXT_PUBLIC_PARENT_PHOTO || '';
-const PARENT_PHONE = process.env.NEXT_PUBLIC_PARENT_PHONE || '';
+const FALLBACK_NAME = process.env.NEXT_PUBLIC_PARENT_NAME || 'Ba/Mẹ';
+const FALLBACK_PHOTO = process.env.NEXT_PUBLIC_PARENT_PHOTO || '';
+const FALLBACK_PHONE = process.env.NEXT_PUBLIC_PARENT_PHONE || '';
 
 const DAY_MS = 86400000;
 
@@ -40,13 +41,27 @@ function formatLast(checkin) {
 export default function ChildPage() {
   const [loading, setLoading] = useState(true);
   const [checkin, setCheckin] = useState(null);
+  const [profile, setProfile] = useState({
+    name: FALLBACK_NAME,
+    photo: FALLBACK_PHOTO,
+    phone: FALLBACK_PHONE,
+  });
 
   useEffect(() => {
     trackEvent('visit');
-    fetchLatestCheckin().then(({ data }) => {
-      setCheckin(data);
-      setLoading(false);
-    });
+    Promise.all([fetchLatestCheckin(), fetchSettings()]).then(
+      ([{ data: c }, { data: s }]) => {
+        setCheckin(c);
+        if (s) {
+          setProfile({
+            name: s.parent_name || FALLBACK_NAME,
+            photo: s.parent_photo || FALLBACK_PHOTO,
+            phone: s.parent_phone || FALLBACK_PHONE,
+          });
+        }
+        setLoading(false);
+      }
+    );
   }, []);
 
   const display = deriveDisplay(checkin);
@@ -54,13 +69,15 @@ export default function ChildPage() {
 
   return (
     <main className="screen">
+      <Link href="/settings" className="settings-link" aria-label="Cài đặt">⚙️</Link>
+
       <div className="child-top">
-        {PARENT_PHOTO ? (
-          <img src={PARENT_PHOTO} alt={PARENT_NAME} className="parent-photo" />
+        {profile.photo ? (
+          <img src={profile.photo} alt={profile.name} className="parent-photo" />
         ) : (
           <div className="parent-photo">👤</div>
         )}
-        <div className="parent-name">{PARENT_NAME}</div>
+        <div className="parent-name">{profile.name}</div>
       </div>
 
       {loading ? (
@@ -73,7 +90,7 @@ export default function ChildPage() {
       )}
 
       <a
-        href={PARENT_PHONE ? `tel:${PARENT_PHONE}` : '#'}
+        href={profile.phone ? `tel:${profile.phone}` : '#'}
         className={`call-btn${display.urgent ? ' urgent' : ''}`}
         onClick={() => trackEvent('call')}
       >
